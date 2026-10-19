@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
-  ArrowUpRight,
   BadgeCheck,
   BarChart3,
   CreditCard,
@@ -16,7 +15,6 @@ import {
   Loader2,
   Lock,
   PiggyBank,
-  Plus,
   Receipt,
   Sparkles,
   Store,
@@ -37,8 +35,6 @@ import { useAuth } from '@/components/auth/AuthProvider';
 import {
   downloadAnalysisPdf,
   getDashboardOverview,
-  getExpenses,
-  getExpenseSummary,
   type DashboardAnalysis,
   type DashboardOverviewData,
 } from '@/lib/api';
@@ -232,30 +228,6 @@ export default function UserOverview() {
     return null;
   });
 
-  const [expensesList, setExpensesList] = useState<any[]>(() => {
-    if (typeof window !== 'undefined' && profile?.id) {
-      const cached = localStorage.getItem(`udyam_cached_expenses_list_${profile.id}`);
-      if (cached) {
-        try {
-          return JSON.parse(cached);
-        } catch (e) {}
-      }
-    }
-    return [];
-  });
-
-  const [expenseSummary, setExpenseSummary] = useState<any>(() => {
-    if (typeof window !== 'undefined' && profile?.id) {
-      const cached = localStorage.getItem(`udyam_cached_expense_summary_${profile.id}`);
-      if (cached) {
-        try {
-          return JSON.parse(cached);
-        } catch (e) {}
-      }
-    }
-    return null;
-  });
-
   const [loading, setLoading] = useState(() => {
     if (typeof window !== 'undefined' && profile?.id) {
       return !localStorage.getItem(`udyam_cached_dashboard_overview_${profile.id}`);
@@ -283,47 +255,21 @@ export default function UserOverview() {
       try {
         const cachedOv = localStorage.getItem(`udyam_cached_dashboard_overview_${validProfileId}`);
         if (cachedOv) setOverview(JSON.parse(cachedOv));
-        const cachedSum = localStorage.getItem(`udyam_cached_expense_summary_${validProfileId}`);
-        if (cachedSum) setExpenseSummary(JSON.parse(cachedSum));
-        const cachedList = localStorage.getItem(`udyam_cached_expenses_list_${validProfileId}`);
-        if (cachedList) setExpensesList(JSON.parse(cachedList));
       } catch (e) {}
     }
 
     async function loadData() {
       try {
-        const [ovData, expList, expSum] = await Promise.allSettled([
-          getDashboardOverview(),
-          getExpenses(validProfileId),
-          getExpenseSummary(validProfileId),
-        ]);
+        const ovData = await getDashboardOverview();
 
         if (isCancelled) return;
 
-        if (ovData.status === 'fulfilled' && ovData.value) {
-          setOverview(ovData.value);
+        if (ovData) {
+          setOverview(ovData);
           if (typeof window !== 'undefined') {
             localStorage.setItem(
               `udyam_cached_dashboard_overview_${validProfileId}`,
-              JSON.stringify(ovData.value)
-            );
-          }
-        }
-        if (expList.status === 'fulfilled' && Array.isArray(expList.value)) {
-          setExpensesList(expList.value);
-          if (typeof window !== 'undefined') {
-            localStorage.setItem(
-              `udyam_cached_expenses_list_${validProfileId}`,
-              JSON.stringify(expList.value)
-            );
-          }
-        }
-        if (expSum.status === 'fulfilled' && expSum.value) {
-          setExpenseSummary(expSum.value);
-          if (typeof window !== 'undefined') {
-            localStorage.setItem(
-              `udyam_cached_expense_summary_${validProfileId}`,
-              JSON.stringify(expSum.value)
+              JSON.stringify(ovData)
             );
           }
         }
@@ -405,15 +351,6 @@ export default function UserOverview() {
     borrowings: t('nav.borrowing') || 'Borrowing',
     credit: t('nav.credit') || 'Credit',
   };
-
-  // Expense chart bars
-  const expenseChartBars = [
-    { label: t('dash.rawMaterials') || 'Raw Materials', pct: 45, amount: expenseSummary?.by_category?.raw_materials || 18500, color: 'bg-rose-500' },
-    { label: t('dash.wagesLabor') || 'Wages & Labor', pct: 25, amount: expenseSummary?.by_category?.salaries || 10200, color: 'bg-amber-500' },
-    { label: t('dash.rentLease') || 'Rent & Lease', pct: 15, amount: expenseSummary?.by_category?.rent || 6000, color: 'bg-primary' },
-    { label: t('dash.utilities') || 'Utilities', pct: 10, amount: expenseSummary?.by_category?.utilities || 4100, color: 'bg-indigo-500' },
-    { label: t('dash.transport') || 'Transport', pct: 5, amount: expenseSummary?.by_category?.transport || 2050, color: 'bg-teal-500' },
-  ];
 
   if (loading && !overview) {
     return (
@@ -705,152 +642,6 @@ export default function UserOverview() {
               </Link>
             );
           })}
-        </div>
-      </div>
-
-      {/* ========================================================================= */}
-      {/* 5. EXPENSE ANALYTICS & GRAPHS SECTION                                      */}
-      {/* ========================================================================= */}
-      <div className="flex flex-col gap-4 pt-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Receipt className="h-5 w-5 text-rose-500" />
-            <h2 className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight">{t('dash.expenseAnalytics') || 'Expense Analytics & Outflows'}</h2>
-          </div>
-          <Link
-            href="/expenses"
-            className="text-xs sm:text-sm font-bold text-primary hover:underline inline-flex items-center gap-1"
-          >
-            {t('dash.viewExpenseLedger') || 'View Expense Ledger'} <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          
-          {/* Expense Breakdown & Progress Bars (7 Cols) */}
-          <div className="lg:col-span-7 bg-white dark:bg-[#161B22] rounded-2xl border border-border p-6 shadow-subtle flex flex-col justify-between hover:shadow-md transition-all duration-300">
-            <div>
-              <div className="flex items-center justify-between pb-4 border-b border-border mb-5">
-                <div>
-                  <h3 className="text-base font-bold text-foreground">{t('dash.operationalOutflow') || 'Operational Outflow by Category'}</h3>
-                  <p className="text-xs sm:text-sm text-foreground-muted">{t('dash.breakdownExpenditures') || 'Breakdown of active expenditures'}</p>
-                </div>
-                <span className="text-base font-black font-financial text-rose-600 dark:text-rose-400">
-                  {formatINR(expenseSummary?.total_expenses || currentFinance.expenses.total || 40850)}
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-4">
-                {expenseChartBars.map((item, idx) => (
-                  <div key={idx} className="group/bar">
-                    <div className="flex items-center justify-between mb-1.5 text-xs sm:text-sm">
-                      <span className="font-semibold text-foreground group-hover/bar:text-primary transition-colors">{item.label}</span>
-                      <span className="font-bold font-financial text-foreground">{formatINR(item.amount)}</span>
-                    </div>
-                    <div className="h-2.5 w-full rounded-full bg-neutral-100 dark:bg-[#1F242C] overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${item.color} transition-all duration-700 ease-out group-hover/bar:brightness-110`}
-                        style={{ width: `${item.pct}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="pt-5 mt-5 border-t border-border flex items-center justify-between text-xs sm:text-sm text-foreground-muted">
-              <span>{t('dash.recurringBurden') || 'Recurring Monthly Burden'}: <strong className="text-foreground">{formatINR(expenseSummary?.recurring_total || 14300)}</strong></span>
-              <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                {t('dash.optimizedBudget') || 'Optimized Budget'}
-              </span>
-            </div>
-          </div>
-
-          {/* Recent Expense Entries Table (5 Cols) */}
-          <div className="lg:col-span-5 bg-white dark:bg-[#161B22] rounded-2xl border border-border p-6 shadow-subtle flex flex-col justify-between hover:shadow-md transition-all duration-300">
-            <div>
-              <div className="flex items-center justify-between pb-4 border-b border-border mb-4">
-                <div>
-                  <h3 className="text-base font-bold text-foreground">{t('dash.recentExpenses') || 'Recent Expense Entries'}</h3>
-                  <p className="text-xs sm:text-sm text-foreground-muted">{t('dash.latestOutflows') || 'Latest recorded cash outflows'}</p>
-                </div>
-                <Link href="/expenses" className="p-2 rounded-full bg-neutral-100 dark:bg-[#1F242C] text-foreground-muted hover:text-foreground hover:scale-110 hover:bg-primary/10 hover:text-primary transition-all duration-200">
-                  <ArrowUpRight className="h-4 w-4" />
-                </Link>
-              </div>
-
-              <div className="flex flex-col divide-y divide-border">
-                {expensesList.length > 0 ? (
-                  expensesList.slice(0, 4).map((exp) => (
-                    <div key={exp.id} className="py-3 px-2 -mx-2 rounded-xl flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-[#1F242C] transition-colors duration-150 group/row">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8.5 h-8.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-500 flex items-center justify-center font-bold text-xs shrink-0 group-hover/row:scale-110 transition-transform duration-200">
-                          <Receipt className="h-4 w-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs sm:text-sm font-bold text-foreground truncate group-hover/row:text-primary transition-colors">{exp.description || exp.category}</p>
-                          <p className="text-xs text-foreground-muted">{formatDate(exp.created_at || exp.expense_date)}</p>
-                        </div>
-                      </div>
-                      <span className="text-xs sm:text-sm font-black font-financial text-foreground shrink-0">
-                        {formatINR(exp.amount)}
-                      </span>
-                    </div>
-                  ))
-                ) : (
-                  <>
-                    <div className="py-3 px-2 -mx-2 rounded-xl flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-[#1F242C] transition-colors duration-150 group/row">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8.5 h-8.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-500 flex items-center justify-center shrink-0 group-hover/row:scale-110 transition-transform duration-200">
-                          <Receipt className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <p className="text-xs sm:text-sm font-bold text-foreground group-hover/row:text-primary transition-colors">{t('dash.rawMaterials') || 'Raw Materials'}</p>
-                          <p className="text-xs text-foreground-muted">18 Sep 2026</p>
-                        </div>
-                      </div>
-                      <span className="text-xs sm:text-sm font-black font-financial text-foreground">₹ 14,500</span>
-                    </div>
-                    <div className="py-3 px-2 -mx-2 rounded-xl flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-[#1F242C] transition-colors duration-150 group/row">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8.5 h-8.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover/row:scale-110 transition-transform duration-200">
-                          <Receipt className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <p className="text-xs sm:text-sm font-bold text-foreground group-hover/row:text-primary transition-colors">{t('dash.utilities') || 'Electricity & Pump Bill'}</p>
-                          <p className="text-xs text-foreground-muted">15 Sep 2026</p>
-                        </div>
-                      </div>
-                      <span className="text-xs sm:text-sm font-black font-financial text-foreground">₹ 3,200</span>
-                    </div>
-                    <div className="py-3 px-2 -mx-2 rounded-xl flex items-center justify-between gap-3 hover:bg-neutral-50 dark:hover:bg-[#1F242C] transition-colors duration-150 group/row">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8.5 h-8.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 group-hover/row:scale-110 transition-transform duration-200">
-                          <Receipt className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <p className="text-xs sm:text-sm font-bold text-foreground group-hover/row:text-primary transition-colors">{t('dash.transport') || 'Transport to Mandi'}</p>
-                          <p className="text-xs text-foreground-muted">12 Sep 2026</p>
-                        </div>
-                      </div>
-                      <span className="text-xs sm:text-sm font-black font-financial text-foreground">₹ 2,800</span>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-border">
-              <Link
-                href="/expenses"
-                className="w-full py-2.5 px-4 rounded-full bg-neutral-100 dark:bg-[#1F242C] hover:bg-neutral-200/80 dark:hover:bg-[#272D37] text-foreground font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
-              >
-                <Plus className="h-4 w-4" /> {t('dash.addNewExpense') || 'Add New Expense Record'}
-              </Link>
-            </div>
-          </div>
-
         </div>
       </div>
 
